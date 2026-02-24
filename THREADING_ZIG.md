@@ -1,8 +1,8 @@
-# Threading em Zig: Thread.Pool (0.15) vs Io (0.16)
+# Threading in Zig: Thread.Pool (0.15) vs Io (0.16)
 
-## Resumo das Mudanças
+## Summary of Changes
 
-O Zig 0.16 removeu `std.Thread.Pool` e introduziu `std.Io` como abstração unificada para I/O e concorrência.
+Zig 0.16 removed `std.Thread.Pool` and introduced `std.Io` as a unified abstraction for I/O and concurrency.
 
 ---
 
@@ -14,7 +14,7 @@ O Zig 0.16 removeu `std.Thread.Pool` e introduziu `std.Io` como abstração unif
 const std = @import("std");
 
 fn work(id: usize) void {
-    std.debug.print("Worker {d} executando\n", .{id});
+    std.debug.print("Worker {d} running\n", .{id});
 }
 
 pub fn main() !void {
@@ -34,20 +34,20 @@ pub fn main() !void {
 }
 ```
 
-### Características
+### Characteristics
 
-| Aspecto | Descrição |
-|---------|-----------|
-| **Modelo** | Blocking (1:1) |
-| **Threading** | Cada task = 1 thread OS |
-| **Espera** | `cond.wait()` bloqueia a thread |
-| **Simplicidade** | Alto |
+| Aspect | Description |
+|--------|-------------|
+| **Model** | Blocking (1:1) |
+| **Threading** | Each task = 1 OS thread |
+| **Waiting** | `cond.wait()` blocks the thread |
+| **Simplicity** | High |
 
-### Implementação (Pool.zig)
+### Implementation (Pool.zig)
 
-- **Fila**: `std.SinglyLinkedList`
-- **Sincronização**: `Mutex` + `Condition`
-- **Worker**: Loop infinito com `wait()` quando vazio
+- **Queue**: `std.SinglyLinkedList`
+- **Sync**: `Mutex` + `Condition`
+- **Worker**: Infinite loop with `wait()` when empty
 
 ---
 
@@ -59,11 +59,11 @@ pub fn main() !void {
 const std = @import("std");
 
 fn work(id: usize) void {
-    std.debug.print("Worker {d} executando\n", .{id});
+    std.debug.print("Worker {d} running\n", .{id});
 }
 
 pub fn main(init: std.process.Init) !void {
-    const io = init.io;
+    const allocator = init.arena.allocator();
 
     // Threaded (blocking)
     var threaded = std.Io.Threaded.init(allocator, .{
@@ -80,33 +80,33 @@ pub fn main(init: std.process.Init) !void {
 }
 ```
 
-### Tipos de Io
+### Io Types
 
-| Implementação | Modelo | Uso |
-|---------------|--------|-----|
-| `Io.Threaded` | Blocking (1:1) | Threads tradicionais |
-| `Io.Evented` | Async (N:1 ou N:M) | io_uring, kqueue, GCD |
-| `Io.IoUring` | Async real | Linux async I/O |
-| `Io.Kqueue` | Async real | BSD/macOS |
+| Implementation | Model | Use Case |
+|---------------|-------|----------|
+| `Io.Threaded` | Blocking (1:1) | Traditional threads |
+| `Io.Evented` | Async (N:1 or N:M) | io_uring, kqueue, GCD |
+| `Io.IoUring` | Real Async | Linux async I/O |
+| `Io.Kqueue` | Real Async | BSD/macOS |
 
 ---
 
-## Comparação
+## Comparison
 
-| Aspecto | Thread.Pool (0.15) | Io (0.16) |
-|---------|-------------------|------------|
-| **Abstração** | Threads explícitas | Interface polymorphic |
-| **Flexibilidade** | Apenas blocking | Blocking ou async |
-| **I/O real** | Não suporta | io_uring, kqueue |
-| **Código legado** | Incompatível | Compatível com adaptação |
+| Aspect | Thread.Pool (0.15) | Io (0.16) |
+|--------|---------------------|------------|
+| **Abstraction** | Explicit threads | Polymorphic interface |
+| **Flexibility** | Blocking only | Blocking or async |
+| **Real I/O** | Not supported | io_uring, kqueue |
+| **Legacy code** | Incompatible | Compatible with adaptation |
 
-### Exemplo de código "colorblind"
+### "Colorblind" Code Example
 
-Uma função escrita com Io funciona com qualquer implementação:
+A function written with Io works with any implementation:
 
 ```zig
 fn saveData(io: Io, data: []const u8) !void {
-    // Funciona com Threaded, Evented, IoUring...
+    // Works with Threaded, Evented, IoUring...
     const file = try Io.Dir.cwd().createFile(io, "data.txt", .{});
     defer file.close(io);
     try file.writeAll(io, data);
@@ -115,16 +115,16 @@ fn saveData(io: Io, data: []const u8) !void {
 
 ---
 
-## Conceitos Importantes
+## Important Concepts
 
-### Async vs Concorrência
+### Async vs Concurrency
 
-- **Async**: Operações que podem acontecer fora de ordem
-- **Concorrência**: Execução simultânea real
+- **Async**: Operations that can happen out of order
+- **Concurrency**: Real simultaneous execution
 
 > "Asynchrony is not concurrency" - Loris Cro
 
-### Modelos de Threading
+### Threading Models
 
 ```
 Blocking:    Task1 ──► thread1 ──► core1
@@ -140,33 +140,33 @@ Async:       Task1 ──►
 
 ---
 
-## Quando Usar Cada Um
+## When to Use Each
 
 ### Thread.Pool (0.15) / Threaded (0.16)
-- CPU-bound tasks simples
-- Quando você precisa de paralelismo real
-- Código que não faz I/O
+- Simple CPU-bound tasks
+- When you need real parallelism
+- Code that doesn't do I/O
 
 ### Io.Evented / IoUring
-- I/O intensivo (network, arquivos)
-- Muitos arquivos/sockets abertos
-- Quando você quer maximizar throughput com poucos threads
+- I/O intensive (network, files)
+- Many open files/sockets
+- When you want to maximize throughput with few threads
 
 ---
 
-## Leituras Recomendadas
+## Recommended Reading
 
-1. [Zig Devlog 2026](https://ziglang.org/devlog/2026/) - Announcements oficiais
-2. [Ziggit Discussion](https://ziggit.dev/t/discussion-about-io-and-zig/14033) - Discussão da comunidade
-3. [Loris Cro Blog](https://kristoff.it/blog/zig-new-async-io/) - Explicação detalhada do novo modelo
+1. [Zig Devlog 2026](https://ziglang.org/devlog/2026/) - Official announcements
+2. [Ziggit Discussion](https://ziggit.dev/t/discussion-about-io-and-zig/14033) - Community discussion
+3. [Loris Cro Blog](https://kristoff.it/blog/zig-new-async-io/) - Detailed explanation of the new model
 
 ---
 
-## Nota sobre Benchmarks
+## Note about Benchmarks
 
-Benchmarks comparando blocking vs async I/O requerem:
-- Operações de I/O reais (arquivos, sockets)
-- Carga alta (muitas operações simultâneas)
-- O benchmark atual precisa de ajustes para funcionar corretamente
+Benchmarks comparing blocking vs async I/O require:
+- Real I/O operations (files, sockets)
+- High load (many simultaneous operations)
+- The current benchmark needs adjustments to work correctly
 
-Para CPU-bound tasks, ambos os modelos são similares pois usam threads.
+For CPU-bound tasks, both models are similar because they use threads.
